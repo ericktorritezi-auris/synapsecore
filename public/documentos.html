@@ -599,7 +599,7 @@ function gerarDocumento() {
   document.getElementById('btnGerar').style.display='none';
   document.getElementById('genLoading').style.display='block';
   var loadTxt = document.getElementById('genLoadingTxt');
-  if (loadTxt) loadTxt.textContent = (tipoAtual === 'relatorio-psicanalitico' && relatorioPsiIAUsado) ? 'Gerando as 12 seções com IA... (pode levar até 60s)' : 'Gerando documento...';
+  if (loadTxt) loadTxt.textContent = 'Gerando documento...';
   var payload = {};
   if (tipoAtual==='recibo-sessao') payload.sessao_id = document.getElementById('modalSessaoId')?.value;
   if (tipoAtual==='encaminhamento-psiq') {
@@ -617,7 +617,7 @@ function gerarDocumento() {
       if (el) secoes_manuais[k] = el.value || '';
     });
     payload.secoes_manuais    = secoes_manuais;
-    payload.gerado_com_ia     = relatorioPsiIAUsado;
+    payload.gerado_com_ia     = false; // IA só age no /sugerir; Gerar sempre usa os campos
   }
   if (tipoAtual==='recibo-ir'||tipoAtual==='declaracao') {
     payload.periodo_inicio = document.getElementById('modal_inicio')?.value;

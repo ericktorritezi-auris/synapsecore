@@ -434,46 +434,20 @@ router.post('/:paciente_id/relatorio-psicanalitico/sugerir', verifyToken, async 
 // ══════════════════════════════════════════════════════════════════
 router.post('/:paciente_id/relatorio-psicanalitico', verifyToken, async (req, res) => {
   try {
-    const { origem_encaminhamento, queixas_principais, secoes_manuais, gerado_com_ia } = req.body;
+    const { secoes_manuais } = req.body;
 
     const [terap, pac] = await Promise.all([
       getTerapeuta(req.terapeuta.id),
       getPaciente(req.params.paciente_id)
     ]);
 
-    const [sessRes, mapRes, anaRes, hipRes, memRes, cidsArr] = await Promise.all([
+    const [sessRes, cidsArr] = await Promise.all([
       db.query('SELECT * FROM sessoes WHERE paciente_id=$1 AND status=$2 ORDER BY data_sessao ASC', [req.params.paciente_id, 'realizada']),
-      db.query('SELECT * FROM mapeamentos WHERE paciente_id=$1 ORDER BY versao DESC LIMIT 1', [req.params.paciente_id]),
-      db.query('SELECT * FROM analise_estrutural WHERE paciente_id=$1 ORDER BY gerado_em DESC LIMIT 1', [req.params.paciente_id]),
-      db.query('SELECT * FROM hipoteses_clinicas WHERE paciente_id=$1 ORDER BY criado_em DESC LIMIT 5', [req.params.paciente_id]),
-      db.query('SELECT conteudo_json, conteudo_texto FROM memoria_terapeutica WHERE paciente_id=$1 ORDER BY gerado_em DESC LIMIT 1', [req.params.paciente_id]),
       getCIDs(req.params.paciente_id)
     ]);
 
-    var secoes = {};
-
-    if (gerado_com_ia) {
-      // Modo IA: gerar todas as seções via AI
-      const pacComCampos = Object.assign({}, pac, {
-        motivo_busca: queixas_principais || pac.motivo_busca,
-        origem_encaminhamento: origem_encaminhamento || ''
-      });
-      const resultado = await gerarRelatorioPsicanalitico({
-        db,
-        paciente:   pacComCampos,
-        terapeuta:  terap,
-        sessoes:    sessRes.rows,
-        mapeamento: mapRes.rows[0] || null,
-        analise:    anaRes.rows[0] || null,
-        hipoteses:  hipRes.rows,
-        memoria:    memRes.rows[0] || null,
-        cids:       cidsArr
-      });
-      secoes = resultado.secoes;
-    } else {
-      // Modo manual: usar campos preenchidos pelo terapeuta
-      secoes = secoes_manuais || {};
-    }
+    // Sempre usa os campos preenchidos/editados pelo terapeuta (IA age apenas no /sugerir)
+    var secoes = secoes_manuais || {};
 
     const conteudo = {
       tipo:                   'relatorio_psicanalitico',
@@ -483,11 +457,9 @@ router.post('/:paciente_id/relatorio-psicanalitico', verifyToken, async (req, re
       total_sessoes:          sessRes.rows.length,
       data_inicio:            sessRes.rows[0]?.data_sessao || null,
       data_ultima:            sessRes.rows[sessRes.rows.length - 1]?.data_sessao || null,
-      origem_encaminhamento:  origem_encaminhamento || '',
-      queixas_principais:     queixas_principais || pac.motivo_busca || '',
       secoes:                 secoes,
       data_emissao:           new Date().toISOString(),
-      gerado_com_ia:          !!gerado_com_ia
+      gerado_com_ia:          false
     };
 
     const doc = await saveDoc(

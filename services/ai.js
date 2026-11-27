@@ -407,7 +407,219 @@ NÃO diagnostique. Use linguagem de hipóteses ("sugere", "indica", "observa-se 
   return { relatorio, programa: prog };
 }
 
-module.exports = { calcularIndices, detectarFlags, gerarMapeamento, FLAG_LABELS, sugerirPrograma, sugerirProgramaLocal, gerarResumoClinico, gerarEvolucao, sugerirCIDs, registrarAuditoria, gerarBriefingSessao, gerarIntervencoes, atualizarMemoriaTerapeutica, gerarAnaliseEstrutural, gerarHipotesesClinicas, gerarMapaIdentidade, gerarSnapshotEvolutivoLeve, calcularScoreRiscoBasico, gerarRiscoAbandonoClinico, gerarEvolucaoPreditiva, gerarProntuarioInteligente, gerarContextoInicial, gerarResumoEncaminhamento, gerarFasesTerapeuticas };
+module.exports = { calcularIndices, detectarFlags, gerarMapeamento, FLAG_LABELS, sugerirPrograma, sugerirProgramaLocal, gerarResumoClinico, gerarEvolucao, sugerirCIDs, registrarAuditoria, gerarBriefingSessao, gerarIntervencoes, atualizarMemoriaTerapeutica, gerarAnaliseEstrutural, gerarHipotesesClinicas, gerarMapaIdentidade, gerarSnapshotEvolutivoLeve, calcularScoreRiscoBasico, gerarRiscoAbandonoClinico, gerarEvolucaoPreditiva, gerarProntuarioInteligente, gerarContextoInicial, gerarResumoEncaminhamento, gerarFasesTerapeuticas, gerarRelatorioPsicanalitico, sugerirRelatorioPsicanalitico };
+
+// ══════════════════════════════════════════════════════════════════════════════
+// RELATÓRIO DE ACOMPANHAMENTO PSICANALÍTICO INICIAL
+// Subsídios clínicos para avaliação psicológica especializada
+// ══════════════════════════════════════════════════════════════════════════════
+
+function calcularIdade(dataNasc) {
+  if (!dataNasc) return null;
+  var hoje  = new Date();
+  var nasc  = new Date(dataNasc);
+  var idade = hoje.getFullYear() - nasc.getFullYear();
+  var m     = hoje.getMonth() - nasc.getMonth();
+  if (m < 0 || (m === 0 && hoje.getDate() < nasc.getDate())) idade--;
+  return idade;
+}
+
+/**
+ * Gera as 12 seções do Relatório de Acompanhamento Psicanalítico Inicial via IA.
+ * Retorna objeto { secoes: { s02..s12 }, _usage }
+ */
+async function gerarRelatorioPsicanalitico({ db, paciente, terapeuta, sessoes, mapeamento, analise, hipoteses, memoria, cids }) {
+  var nome     = sanit(paciente.nome_completo || 'Paciente');
+  var proto    = (mapeamento && (mapeamento.relatorio_json || mapeamento.protocolo_json)) || {};
+  var indices  = (mapeamento && mapeamento.indices_json) || {};
+  var flags    = (mapeamento && mapeamento.flags_json)   || [];
+
+  var totalSessoes  = (sessoes || []).length;
+  var dataPrimeira  = sessoes && sessoes[0]                       ? new Date(sessoes[0].data_sessao).toLocaleDateString('pt-BR') : '—';
+  var dataUltima    = sessoes && sessoes[sessoes.length - 1]      ? new Date(sessoes[sessoes.length - 1].data_sessao).toLocaleDateString('pt-BR') : '—';
+  var cidsStr       = (cids || []).filter(function(c){ return c.confirmado; }).map(function(c){ return c.cid_codigo + ' — ' + c.cid_nome; }).join('; ') || 'Não classificado';
+
+  // Resumos das últimas 5 sessões
+  var sessStr = (sessoes || []).slice(-5).map(function(s) {
+    return 'Sessão ' + s.sessao_numero + ' (' + new Date(s.data_sessao).toLocaleDateString('pt-BR') + '): ' + sanit(s.resumo_terapeuta || '');
+  }).join('\n');
+
+  // Memória terapêutica
+  var memTexto = '';
+  if (memoria) {
+    try {
+      var mj = typeof memoria.conteudo_json === 'string' ? JSON.parse(memoria.conteudo_json) : (memoria.conteudo_json || {});
+      if (mj && (mj.temas_recorrentes || mj.padroes_identificados)) {
+        memTexto = 'Temas: ' + (mj.temas_recorrentes || []).slice(0, 5).join('; ') + '\n'
+                 + 'Padrões: ' + (mj.padroes_identificados || []).slice(0, 4).map(function(p){ return sanit(p).substring(0, 150); }).join('; ') + '\n'
+                 + 'Pontos de atenção: ' + (mj.pontos_de_atencao || []).slice(0, 4).map(function(p){ return sanit(p).substring(0, 150); }).join('; ');
+      } else {
+        memTexto = sanit(memoria.conteudo_texto || '').substring(0, 600);
+      }
+    } catch(e) {
+      memTexto = sanit(memoria.conteudo_texto || '').substring(0, 600);
+    }
+  }
+
+  // Análise estrutural
+  var analiseTexto = '';
+  if (analise) {
+    try {
+      var aj = typeof analise.conteudo_json === 'string' ? JSON.parse(analise.conteudo_json) : (analise.conteudo_json || {});
+      analiseTexto = sanit(aj.mapa_estrutural || analise.resumo_executivo || '').substring(0, 400);
+    } catch(e) {
+      analiseTexto = sanit(analise.resumo_executivo || '').substring(0, 400);
+    }
+  }
+
+  // Hipóteses clínicas (top 3)
+  var hipStr = (hipoteses || []).slice(0, 3).map(function(h){ return '• ' + sanit(h.hipotese_ia || '').substring(0, 200); }).join('\n');
+
+  var contexto = [
+    'PACIENTE: ' + nome,
+    'Idade: ' + (paciente.data_nascimento ? calcularIdade(paciente.data_nascimento) + ' anos' : 'não informado'),
+    'Perfil: ' + sanit(paciente.perfil_tipo || 'adulto'),
+    'Neurodivergência: ' + (paciente.eh_neurodivergente ? sanit(paciente.diagnostico_neurodiv || 'Sim') : 'Não'),
+    'Motivo da busca: ' + sanit(paciente.motivo_busca || '').substring(0, 300),
+    'CIDs confirmados: ' + cidsStr,
+    '',
+    'PROCESSO TERAPÊUTICO:',
+    'Total de sessões realizadas: ' + totalSessoes,
+    'Primeira sessão: ' + dataPrimeira,
+    'Última sessão: ' + dataUltima,
+    proto.sintese_caso ? 'Síntese clínica: ' + sanit(proto.sintese_caso).substring(0, 400) : '',
+    proto.objetivos_iniciais ? 'Objetivos: ' + sanit(proto.objetivos_iniciais).substring(0, 300) : '',
+    '',
+    'RESUMO DAS ÚLTIMAS SESSÕES:',
+    sessStr || 'Sem resumos disponíveis',
+    '',
+    memTexto ? ('MEMÓRIA TERAPÊUTICA:\n' + memTexto) : '',
+    analiseTexto ? ('ANÁLISE ESTRUTURAL:\n' + analiseTexto) : '',
+    hipStr ? ('HIPÓTESES CLÍNICAS:\n' + hipStr) : '',
+    flags.length ? ('INDICADORES: ' + flags.slice(0, 8).join(', ')) : '',
+    indices.global ? ('Score global: ' + indices.global + '/100') : ''
+  ].filter(Boolean).join('\n');
+
+  var prompt = 'Você é o assistente clínico do Synapse Core — Evolution Therapy.\n'
+    + 'Gere o "Relatório de Acompanhamento Psicanalítico Inicial — Subsídios clínicos para avaliação psicológica especializada".\n\n'
+    + 'REGRAS ÉTICAS E TÉCNICAS (críticas):\n'
+    + '- Linguagem técnica, respeitosa, interdisciplinar\n'
+    + '- NUNCA fechar diagnóstico definitivo\n'
+    + '- NUNCA afirmar: "tem", "é", "sofre de" seguido de CID ou patologia\n'
+    + '- USAR: "observa-se", "relata", "apresenta padrões compatíveis com", "sinaliza", "indica investigação"\n'
+    + '- Cada seção: mínimo 2 parágrafos, máximo 4, prosa corrida sem bullets\n'
+    + '- Tom formal, cuidadoso, colaborativo com o especialista receptor\n\n'
+    + 'HISTÓRICO CLÍNICO:\n' + contexto + '\n\n'
+    + 'Gere EXATAMENTE este JSON (sem markdown, sem comentários):\n'
+    + '{\n'
+    + '  "s02_contextualizacao": "texto",\n'
+    + '  "s03_finalidade": "texto",\n'
+    + '  "s04_procedimentos": "texto",\n'
+    + '  "s05_historico": "texto",\n'
+    + '  "s06_demanda": "texto",\n'
+    + '  "s07_observacoes": "texto",\n'
+    + '  "s08_formulacao": "texto",\n'
+    + '  "s09_hipoteses": "texto",\n'
+    + '  "s10_atencao": "texto",\n'
+    + '  "s11_recomendacoes": "texto",\n'
+    + '  "s12_consideracoes": "texto"\n'
+    + '}';
+
+  var t0   = Date.now();
+  var resp = await fetchIA(JSON.stringify({
+    model:    'claude-sonnet-4-5',
+    max_tokens: 5000,
+    messages: [{ role: 'user', content: prompt }]
+  }));
+
+  if (!resp.ok) {
+    var errTxt = await resp.text().catch(function(){ return ''; });
+    throw new Error('Anthropic API error: ' + resp.status + ' — ' + errTxt.substring(0, 200));
+  }
+
+  var data    = await resp.json();
+  var text    = (data.content && data.content[0] && data.content[0].text || '').trim();
+  var duracao = Date.now() - t0;
+
+  var secoes;
+  try {
+    var clean = text.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/, '').trim();
+    secoes = JSON.parse(clean);
+  } catch(e) {
+    var match = text.match(/\{[\s\S]*\}/);
+    try { secoes = match ? JSON.parse(match[0]) : {}; } catch(e2) { secoes = {}; }
+  }
+
+  if (db) {
+    await registrarAuditoria(db, {
+      paciente_id:    paciente.id,
+      modulo:         'relatorio_psicanalítico',
+      referencia_tipo:'documento',
+      output_resumo:  'Relatório psicanalítico gerado — ' + nome,
+      tokens_usados:  data.usage && data.usage.output_tokens,
+      input_tokens:   data.usage && data.usage.input_tokens,
+      duracao_ms:     duracao,
+      sucesso:        true,
+      modelo:         'claude-sonnet-4-5',
+      modo:           'ia'
+    }).catch(function(e){ console.warn('audit relatorio_psi:', e.message); });
+  }
+
+  return { secoes: secoes, _usage: data.usage || null };
+}
+
+/**
+ * Versão leve: sugere campos de origem e queixas para pré-preencher o modal.
+ */
+async function sugerirRelatorioPsicanalitico({ paciente, sessoes, mapeamento, hipoteses, memoria }) {
+  var nome  = sanit(paciente.nome_completo || 'Paciente');
+  var proto = (mapeamento && (mapeamento.relatorio_json || mapeamento.protocolo_json)) || {};
+  var total = (sessoes || []).length;
+
+  var memTexto = '';
+  if (memoria) {
+    try {
+      var mj = typeof memoria.conteudo_json === 'string' ? JSON.parse(memoria.conteudo_json) : (memoria.conteudo_json || {});
+      memTexto = (mj.temas_recorrentes || []).slice(0, 4).join('; ');
+    } catch(e) {
+      memTexto = sanit(memoria.conteudo_texto || '').substring(0, 400);
+    }
+  }
+
+  var ctx = 'Paciente: ' + nome + '\n'
+    + 'Motivo da busca: ' + sanit(paciente.motivo_busca || '').substring(0, 250) + '\n'
+    + 'Sessões realizadas: ' + total + '\n'
+    + (proto.sintese_caso ? 'Síntese: ' + sanit(proto.sintese_caso).substring(0, 300) + '\n' : '')
+    + (memTexto ? 'Temas observados: ' + memTexto + '\n' : '')
+    + ((hipoteses || []).length ? 'Hipóteses: ' + hipoteses.slice(0,2).map(function(h){ return sanit(h.hipotese_ia||''); }).join('; ').substring(0,250) + '\n' : '');
+
+  var prompt = 'Assistente clínico Synapse Core. Sugira 2 campos para um Relatório de Acompanhamento Psicanalítico.\n'
+    + 'REGRAS: linguagem ética, não diagnóstica, máximo 2 frases por campo.\n\n'
+    + 'HISTÓRICO:\n' + ctx + '\n\n'
+    + 'Retorne SOMENTE JSON válido:\n'
+    + '{"origem_encaminhamento":"...","queixas_principais":"..."}';
+
+  var resp = await fetchIA(JSON.stringify({
+    model:    'claude-sonnet-4-5',
+    max_tokens: 400,
+    messages: [{ role: 'user', content: prompt }]
+  }));
+
+  if (!resp.ok) throw new Error('Anthropic API: ' + resp.status);
+  var data = await resp.json();
+  var text = (data.content && data.content[0] && data.content[0].text || '').trim();
+
+  var resultado;
+  try {
+    var clean = text.replace(/^```json\s*/i,'').replace(/^```\s*/i,'').replace(/\s*```$/,'').trim();
+    resultado = JSON.parse(clean);
+  } catch(e) {
+    var match = text.match(/\{[\s\S]*\}/);
+    try { resultado = match ? JSON.parse(match[0]) : {}; } catch(e2) { resultado = {}; }
+  }
+  resultado._usage = data.usage || null;
+  return resultado;
+}
 
 // ══════════════════════════════════════════════
 // v3.0.0 — INTELIGÊNCIA CLÍNICA INTEGRATIVA

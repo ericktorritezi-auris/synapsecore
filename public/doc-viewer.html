@@ -149,7 +149,7 @@ function renderSig(terap) {
 function renderDoc(d, titulo) {
   var t = d.terapeuta; var p = d.paciente; var page = document.getElementById('docPage');
   var tipo = d.tipo;
-  var typeLabels = {recibo_sessao:'Recibo de Sessão',recibo_ir:'Recibo para Imposto de Renda',declaracao:'Declaração de Comparecimento',laudo:'Laudo Terapêutico',alta:'Relatório de Alta Terapêutica',encaminhamento_psiq:'Encaminhamento para Avaliação Psiquiátrica'};
+  var typeLabels = {recibo_sessao:'Recibo de Sessão',recibo_ir:'Recibo para Imposto de Renda',declaracao:'Declaração de Comparecimento',laudo:'Laudo Terapêutico',alta:'Relatório de Alta Terapêutica',encaminhamento_psiq:'Encaminhamento para Avaliação Psiquiátrica','relatorio_psicanalítico':'Relatório de Acompanhamento Psicanalítico Inicial'};
   var tag = typeLabels[tipo]||tipo;
   var html = renderHeader(t);
   html += '<div class="doc-body">';
@@ -241,6 +241,77 @@ function renderDoc(d, titulo) {
     }
 
     if (d.cids && d.cids.length) { html += renderCIDs(d.cids); }
+  }
+
+  if (tipo==='relatorio_psicanalítico') {
+    var sec = d.secoes || {};
+    var idade = p.data_nascimento ? Math.floor((new Date() - new Date(p.data_nascimento)) / (365.25*24*60*60*1000)) + ' anos' : 'não informado';
+
+    // Aviso de natureza do documento
+    html += '<div style="font-size:11px;font-style:italic;color:var(--dim);margin-bottom:14px;line-height:1.5;padding:10px 14px;background:rgba(255,255,255,.03);border-radius:6px;border-left:3px solid rgba(212,175,127,.35)">'
+          + 'Subsídios clínicos para avaliação psicológica especializada — Documento de apoio interdisciplinar. '
+          + 'Não substitui avaliação psicológica ou psiquiátrica especializada. Não possui valor diagnóstico.'
+          + '</div>';
+
+    // 01. Identificação
+    html += '<div class="doc-divider"></div>';
+    html += '<div style="font-family:var(--fd);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--gold);margin-bottom:10px">01 &mdash; Identificação</div>';
+    html += '<table class="info-table">';
+    html += '<tr><td>Paciente</td><td>' + esc(p.nome_completo) + (p.cpf ? ' &mdash; CPF: ' + esc(p.cpf) : '') + '</td></tr>';
+    html += '<tr><td>Idade</td><td>' + idade + '</td></tr>';
+    if (p.genero)   html += '<tr><td>Gênero</td><td>' + esc(p.genero) + '</td></tr>';
+    if (p.email)    html += '<tr><td>E-mail</td><td>' + esc(p.email) + '</td></tr>';
+    if (p.telefone) html += '<tr><td>Telefone</td><td>' + esc(p.telefone) + '</td></tr>';
+    html += '<tr><td>Profissional</td><td>' + esc(t.nome) + (t.especialidades ? ' &mdash; ' + esc(t.especialidades) : '') + '</td></tr>';
+    var regsStr = (t.registros||[]).filter(function(r){return r.inst;}).map(function(r){return r.inst+': '+r.num;}).join(' | ');
+    if (regsStr) html += '<tr><td>Registros</td><td>' + esc(regsStr) + '</td></tr>';
+    html += '<tr><td>Em acompanhamento desde</td><td>' + (d.data_inicio ? fDate(d.data_inicio) : '—') + '</td></tr>';
+    html += '<tr><td>Última sessão</td><td>' + (d.data_ultima ? fDate(d.data_ultima) : '—') + '</td></tr>';
+    html += '<tr><td>Total de sessões</td><td>' + (d.total_sessoes || 0) + ' sessão(ões) realizada(s)</td></tr>';
+    html += '</table>';
+    if (d.cids && d.cids.filter(function(c){return c.confirmado;}).length) { html += renderCIDs(d.cids); }
+
+    // Seções 02–12
+    var secs = [
+      { key:'s02_contextualizacao', num:'02', title:'Contextualização' },
+      { key:'s03_finalidade',       num:'03', title:'Finalidade do Documento' },
+      { key:'s04_procedimentos',    num:'04', title:'Procedimentos Realizados' },
+      { key:'s05_historico',        num:'05', title:'Histórico Relatado' },
+      { key:'s06_demanda',          num:'06', title:'Demanda Apresentada' },
+      { key:'s07_observacoes',      num:'07', title:'Observações Clínicas' },
+      { key:'s08_formulacao',       num:'08', title:'Formulação Psicanalítica Preliminar' },
+      { key:'s09_hipoteses',        num:'09', title:'Hipóteses Exploratórias' },
+      { key:'s10_atencao',          num:'10', title:'Pontos de Atenção' },
+      { key:'s11_recomendacoes',    num:'11', title:'Recomendações' },
+      { key:'s12_consideracoes',    num:'12', title:'Considerações Finais' }
+    ];
+
+    secs.forEach(function(s) {
+      var texto = sec[s.key] || '';
+      html += '<div class="doc-divider"></div>';
+      html += '<div style="font-family:var(--fd);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--gold);margin-bottom:8px">' + s.num + ' &mdash; ' + s.title + '</div>';
+      if (texto) {
+        // Converte quebras de linha em parágrafos
+        var paras = texto.split(/\n\n+/).filter(function(p){return p.trim();});
+        if (paras.length <= 1) paras = texto.split(/\n/).filter(function(p){return p.trim();});
+        html += '<div class="doc-text">';
+        paras.forEach(function(para) {
+          html += '<p>' + esc(para.trim()) + '</p>';
+        });
+        html += '</div>';
+      } else {
+        html += '<div style="font-size:12px;color:var(--dim);font-style:italic">Seção não gerada.</div>';
+      }
+    });
+
+    // Rodapé ético
+    html += '<div class="doc-divider"></div>';
+    html += '<div style="font-size:11.5px;color:var(--dim);line-height:1.65;padding:12px 14px;background:rgba(255,255,255,.025);border-radius:6px;border:1px solid rgba(201,209,217,.08)">'
+          + '<strong>Nota ética e limitações:</strong> Este documento foi elaborado com base em escuta psicanalítica e nos dados disponíveis até a data de emissão. '
+          + 'Não possui valor de laudo ou parecer psicológico. Não emite diagnóstico definitivo. '
+          + 'As hipóteses apresentadas são exploratórias e deverão ser investigadas pelo profissional especializado receptor deste documento, '
+          + 'dentro dos limites de sua competência e autonomia clínica.'
+          + '</div>';
   }
 
   if (tipo==='laudo' || tipo==='alta') {

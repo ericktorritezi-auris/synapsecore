@@ -1,7 +1,7 @@
 const express = require('express');
 const db      = require('../db');
 const { verifyToken } = require('../middleware/auth');
-const { gerarEvolucao } = require('../services/ai');
+const { gerarEvolucao, gerarRelatorioPsicanalitico, sugerirRelatorioPsicanalitico, gerarResumoEncaminhamento, registrarAuditoria } = require('../services/ai');
 const router  = express.Router();
 
 function baseUrl() {
@@ -328,7 +328,6 @@ router.post('/:paciente_id/encaminhamento-psiquiatrico', verifyToken, async (req
       conteudo);
 
     // Audit log
-    const { registrarAuditoria } = require('../services/ai');
     await registrarAuditoria(db, {
       paciente_id: req.params.paciente_id,
       modulo: 'encaminhamento_psiq',
@@ -349,7 +348,6 @@ router.post('/:paciente_id/encaminhamento-psiquiatrico', verifyToken, async (req
 // ── POST encaminhamento-psiquiatrico/sugerir — IA sugere campos ──
 router.post('/:paciente_id/encaminhamento-psiquiatrico/sugerir', verifyToken, async (req, res) => {
   try {
-    const { gerarResumoEncaminhamento } = require('../services/ai');
     const pac = await getPaciente(req.params.paciente_id);
     const sessRes = await db.query('SELECT * FROM sessoes WHERE paciente_id=$1 AND status=$2 ORDER BY data_sessao ASC', [req.params.paciente_id, 'realizada']);
     const mapRes  = await db.query('SELECT * FROM mapeamentos WHERE paciente_id=$1 ORDER BY versao DESC LIMIT 1', [req.params.paciente_id]);
@@ -368,7 +366,6 @@ router.post('/:paciente_id/encaminhamento-psiquiatrico/sugerir', verifyToken, as
     });
 
     // Registrar consumo de IA
-    const { registrarAuditoria } = require('../services/ai');
     const usage = sugestoes._usage || {};
     delete sugestoes._usage;
     await registrarAuditoria(db, {
@@ -385,6 +382,119 @@ router.post('/:paciente_id/encaminhamento-psiquiatrico/sugerir', verifyToken, as
     res.json(sugestoes);
   } catch(err) {
     console.error('sugerir-encaminhamento:', err.message);
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// ══════════════════════════════════════════════════════════════════
+// POST  /:paciente_id/relatorio-psicanalítico/sugerir  — IA sugere
+// ══════════════════════════════════════════════════════════════════
+router.post('/:paciente_id/relatorio-psicanalítico/sugerir', verifyToken, async (req, res) => {
+  try {
+    const pac     = await getPaciente(req.params.paciente_id);
+    const sessRes = await db.query(
+      'SELECT * FROM sessoes WHERE paciente_id=$1 AND status=$2 ORDER BY data_sessao ASC',
+      [req.params.paciente_id, 'realizada']
+    );
+    const mapRes  = await db.query('SELECT * FROM mapeamentos WHERE paciente_id=$1 ORDER BY versao DESC LIMIT 1', [req.params.paciente_id]);
+    const hipRes  = await db.query('SELECT * FROM hipoteses_clinicas WHERE paciente_id=$1 ORDER BY criado_em DESC LIMIT 3', [req.params.paciente_id]);
+    const memRes  = await db.query('SELECT conteudo_json, conteudo_texto FROM memoria_terapeutica WHERE paciente_id=$1 ORDER BY gerado_em DESC LIMIT 1', [req.params.paciente_id]);
+
+    const sugestoes = await sugerirRelatorioPsicanalitico({
+      paciente:   pac,
+      sessoes:    sessRes.rows,
+      mapeamento: mapRes.rows[0] || null,
+      hipoteses:  hipRes.rows,
+      memoria:    memRes.rows[0] || null
+    });
+
+    const usage = sugestoes._usage || {};
+    delete sugestoes._usage;
+
+    await registrarAuditoria(db, {
+      paciente_id:    req.params.paciente_id,
+      modulo:         'relatorio_psicanalítico',
+      referencia_tipo:'sugestao',
+      output_resumo:  'Sugestão de relatório psicanalítico',
+      tokens_usados:  usage.output_tokens || null,
+      input_tokens:   usage.input_tokens  || null,
+      sucesso:        true,
+      modo:           'ia'
+    }).catch(function(e){ console.warn('audit sugerir_psi:', e.message); });
+
+    res.json(sugestoes);
+  } catch (err) {
+    console.error('relatorio-psicanalítico/sugerir:', err.message);
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// ══════════════════════════════════════════════════════════════════
+// POST  /:paciente_id/relatorio-psicanalítico  — gera e salva
+// ══════════════════════════════════════════════════════════════════
+router.post('/:paciente_id/relatorio-psicanalítico', verifyToken, async (req, res) => {
+  try {
+    const { origem_encaminhamento, queixas_principais } = req.body;
+
+    const [terap, pac] = await Promise.all([
+      getTerapeuta(req.terapeuta.id),
+      getPaciente(req.params.paciente_id)
+    ]);
+
+    const [sessRes, mapRes, anaRes, hipRes, memRes, cidsArr] = await Promise.all([
+      db.query('SELECT * FROM sessoes WHERE paciente_id=$1 AND status=$2 ORDER BY data_sessao ASC', [req.params.paciente_id, 'realizada']),
+      db.query('SELECT * FROM mapeamentos WHERE paciente_id=$1 ORDER BY versao DESC LIMIT 1', [req.params.paciente_id]),
+      db.query('SELECT * FROM analise_estrutural WHERE paciente_id=$1 ORDER BY gerado_em DESC LIMIT 1', [req.params.paciente_id]),
+      db.query('SELECT * FROM hipoteses_clinicas WHERE paciente_id=$1 ORDER BY criado_em DESC LIMIT 5', [req.params.paciente_id]),
+      db.query('SELECT conteudo_json, conteudo_texto FROM memoria_terapeutica WHERE paciente_id=$1 ORDER BY gerado_em DESC LIMIT 1', [req.params.paciente_id]),
+      getCIDs(req.params.paciente_id)
+    ]);
+
+    // Injeta campos manuais do terapeuta no paciente (origem + queixas)
+    const pacComCampos = Object.assign({}, pac, {
+      motivo_busca: queixas_principais || pac.motivo_busca,
+      origem_encaminhamento: origem_encaminhamento || ''
+    });
+
+    const resultado = await gerarRelatorioPsicanalitico({
+      db,
+      paciente:   pacComCampos,
+      terapeuta:  terap,
+      sessoes:    sessRes.rows,
+      mapeamento: mapRes.rows[0] || null,
+      analise:    anaRes.rows[0] || null,
+      hipoteses:  hipRes.rows,
+      memoria:    memRes.rows[0] || null,
+      cids:       cidsArr
+    });
+
+    const { secoes } = resultado;
+
+    const conteudo = {
+      tipo:                   'relatorio_psicanalítico',
+      terapeuta:              terap,
+      paciente:               pac,
+      cids:                   cidsArr,
+      total_sessoes:          sessRes.rows.length,
+      data_inicio:            sessRes.rows[0]?.data_sessao || null,
+      data_ultima:            sessRes.rows[sessRes.rows.length - 1]?.data_sessao || null,
+      origem_encaminhamento:  origem_encaminhamento || '',
+      queixas_principais:     queixas_principais || pac.motivo_busca || '',
+      secoes:                 secoes,
+      data_emissao:           new Date().toISOString(),
+      gerado_com_ia:          true
+    };
+
+    const doc = await saveDoc(
+      req.params.paciente_id,
+      'relatorio_psicanalítico',
+      'Relatório de Acompanhamento Psicanalítico Inicial — ' + pac.nome_completo,
+      conteudo
+    );
+
+    res.json({ link: baseUrl() + '/doc/' + doc.token, token: doc.token, id: doc.id });
+  } catch (err) {
+    console.error('relatorio-psicanalítico:', err.message);
     res.status(500).json({ message: err.message });
   }
 });

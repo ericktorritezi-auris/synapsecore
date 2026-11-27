@@ -171,6 +171,11 @@ body{font-family:var(--fb);background:var(--bg);color:var(--tx);min-height:100vh
       <div class="dtc-title">Encaminhamento Psiquiátrico</div>
       <div class="dtc-sub">Apoio interdisciplinar — avaliação complementar</div>
     </div>
+    <div class="doc-type-card" onclick="abrirModal('relatorio-psicanalítico')">
+      <div class="dtc-icon">&#129504;</div>
+      <div class="dtc-title">Relatório Psicanalítico Inicial</div>
+      <div class="dtc-sub">Subsídios clínicos para avaliação especializada — 12 seções geradas com IA</div>
+    </div>
   </div>
 
   <!-- Documents history -->
@@ -187,7 +192,7 @@ body{font-family:var(--fb);background:var(--bg);color:var(--tx);min-height:100vh
     <div class="modal-title" id="modalTitle">Gerar Documento</div>
     <div class="modal-sub" id="modalSub">--</div>
     <div id="modalForm"></div>
-    <div class="gen-loading" id="genLoading"><span class="mini-spin"></span>Gerando documento...</div>
+    <div class="gen-loading" id="genLoading"><span class="mini-spin"></span><span id="genLoadingTxt">Gerando documento...</span></div>
     <button class="btn btn-primary" id="btnGerar" onclick="gerarDocumento()" style="width:100%;justify-content:center;margin-top:4px">Gerar</button>
   </div>
 </div>
@@ -310,7 +315,7 @@ function adicionarCID() {
 }
 
 // ── DOCS LIST ──
-var tipoIcons = {recibo_sessao:'🧾',recibo_ir:'🗂️',declaracao:'📋',laudo:'🔬',alta:'⭐'};
+var tipoIcons = {recibo_sessao:'🧾',recibo_ir:'🗂️',declaracao:'📋',laudo:'🔬',alta:'⭐',encaminhamento_psiq:'📋','relatorio_psicanalítico':'🧠'};
 
 function renderDocs(docs) {
   var wrap = document.getElementById('docList');
@@ -353,10 +358,12 @@ var modalConfigs = {
   'declaracao':          { title:'Declaração de Comparecimento', sub:'Informe o período e a finalidade.' },
   'laudo':               { title:'Laudo Terapêutico', sub:'A IA irá gerar o laudo. Pode levar até 30 segundos.' },
   'alta':                { title:'Relatório de Alta', sub:'Gera o relatório de encerramento do processo terapêutico.' },
-  'encaminhamento-psiq': { title:'Encaminhamento Psiquiátrico', sub:'Preencha os campos ou clique em ✨ Sugerir para que a IA gere uma proposta baseada no histórico do paciente.' }
+  'encaminhamento-psiq':     { title:'Encaminhamento Psiquiátrico', sub:'Preencha os campos ou clique em ✨ Sugerir para que a IA gere uma proposta baseada no histórico do paciente.' },
+  'relatorio-psicanalítico': { title:'Relatório de Acompanhamento Psicanalítico Inicial', sub:'A IA irá gerar as 12 seções do relatório com base no histórico clínico do paciente. Pode levar até 60 segundos.' }
 };
 
 var encaminhamentoIAUsado = false;
+var relatorioPsiIAUsado   = false;
 
 function buildFieldTextarea(id, label, placeholder, rows) {
   var f = document.createElement('div'); f.className='field';
@@ -385,6 +392,12 @@ function abrirModal(tipo) {
 
   if (tipo === 'encaminhamento-psiq') {
     buildFormEncaminhamento();
+    document.getElementById('docModal').classList.add('open');
+    return;
+  }
+
+  if (tipo === 'relatorio-psicanalítico') {
+    buildFormRelatorioPsi();
     document.getElementById('docModal').classList.add('open');
     return;
   }
@@ -488,6 +501,27 @@ function sugerirEncaminhamentoIA() {
     });
 }
 
+// ── RELATÓRIO PSICANALÍTICO: form builder ──
+function buildFormRelatorioPsi() {
+  relatorioPsiIAUsado = false;
+  var form = document.getElementById('modalForm');
+  form.innerHTML = '';
+
+  // Aviso de tempo
+  var aviso = document.createElement('div');
+  aviso.style.cssText = 'font-size:11.5px;color:var(--dim);line-height:1.55;margin-bottom:14px;padding:10px 12px;background:rgba(212,175,127,.06);border:1px solid rgba(212,175,127,.2);border-radius:8px';
+  aviso.innerHTML = '&#129504; A IA irá gerar as <strong>12 seções</strong> do relatório com base no histórico completo do paciente (sessões, memória terapêutica, hipóteses clínicas e mapeamento). Revise o documento antes de compartilhar.';
+  form.appendChild(aviso);
+
+  form.appendChild(buildFieldTextarea('psi_origem', 'Origem / Motivo do encaminhamento', 'Ex: Demanda espontânea para acompanhamento psicoterápico. Encaminhado por médico de família por queixas de ansiedade persistente.', 2));
+  form.appendChild(buildFieldTextarea('psi_queixas', 'Queixas principais (complementar)', 'Ex: Dificuldades de regulação emocional, insônia, pensamentos ruminantes, conflitos relacionais...', 2));
+
+  var nota = document.createElement('div');
+  nota.style.cssText = 'font-size:11px;color:var(--dim);line-height:1.5;margin-top:8px;padding:8px 10px;background:rgba(255,255,255,.03);border-radius:6px;border:1px solid var(--brd)';
+  nota.textContent = '⚠️ Este documento não emite diagnóstico. É de apoio interdisciplinar. Revise todas as seções antes de compartilhar.';
+  form.appendChild(nota);
+}
+
 function fecharModal() {
   document.getElementById('docModal').classList.remove('open');
   document.getElementById('genLoading').style.display='none';
@@ -497,6 +531,8 @@ function fecharModal() {
 function gerarDocumento() {
   document.getElementById('btnGerar').style.display='none';
   document.getElementById('genLoading').style.display='block';
+  var loadTxt = document.getElementById('genLoadingTxt');
+  if (loadTxt) loadTxt.textContent = tipoAtual === 'relatorio-psicanalítico' ? 'Gerando as 12 seções com IA... (pode levar até 60s)' : 'Gerando documento...';
   var payload = {};
   if (tipoAtual==='recibo-sessao') payload.sessao_id = document.getElementById('modalSessaoId')?.value;
   if (tipoAtual==='encaminhamento-psiq') {
@@ -506,6 +542,10 @@ function gerarDocumento() {
     payload.objetivo  = document.getElementById('enc_objetivo')?.value  || '';
     payload.resumo    = document.getElementById('enc_resumo')?.value    || '';
     payload.gerado_com_ia = encaminhamentoIAUsado;
+  }
+  if (tipoAtual==='relatorio-psicanalítico') {
+    payload.origem_encaminhamento = document.getElementById('psi_origem')?.value  || '';
+    payload.queixas_principais    = document.getElementById('psi_queixas')?.value || '';
   }
   if (tipoAtual==='recibo-ir'||tipoAtual==='declaracao') {
     payload.periodo_inicio = document.getElementById('modal_inicio')?.value;

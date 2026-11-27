@@ -593,15 +593,16 @@ async function sugerirRelatorioPsicanalitico({ paciente, sessoes, mapeamento, hi
     + (memTexto ? 'Temas observados: ' + memTexto + '\n' : '')
     + ((hipoteses || []).length ? 'Hipóteses: ' + hipoteses.slice(0,2).map(function(h){ return sanit(h.hipotese_ia||''); }).join('; ').substring(0,250) + '\n' : '');
 
-  var prompt = 'Assistente clínico Synapse Core. Sugira 2 campos para um Relatório de Acompanhamento Psicanalítico.\n'
-    + 'REGRAS: linguagem ética, não diagnóstica, máximo 2 frases por campo.\n\n'
-    + 'HISTÓRICO:\n' + ctx + '\n\n'
-    + 'Retorne SOMENTE JSON válido:\n'
-    + '{"origem_encaminhamento":"...","queixas_principais":"..."}';
+  var prompt = 'Você é um assistente clínico do Synapse Core. Com base no histórico abaixo, sugira conteúdo inicial para as 11 seções editáveis de um Relatório de Acompanhamento Psicanalítico.\n'
+    + 'REGRAS ÉTICAS: linguagem não diagnóstica, exploratória, psicanalítica/integrativa. Máximo 3 parágrafos curtos por seção.\n'
+    + 'O terapeuta irá revisar e editar antes de emitir o documento.\n\n'
+    + 'HISTÓRICO CLÍNICO:\n' + ctx + '\n\n'
+    + 'Retorne SOMENTE JSON válido com as chaves s02 a s12:\n'
+    + '{"s02":"Contextualização...","s03":"Finalidade...","s04":"Procedimentos...","s05":"Histórico...","s06":"Demanda...","s07":"Observações clínicas...","s08":"Formulação...","s09":"Hipóteses...","s10":"Pontos de atenção...","s11":"Recomendações...","s12":"Considerações finais..."}';
 
   var resp = await fetchIA(JSON.stringify({
     model:    'claude-sonnet-4-5',
-    max_tokens: 400,
+    max_tokens: 2500,
     messages: [{ role: 'user', content: prompt }]
   }));
 

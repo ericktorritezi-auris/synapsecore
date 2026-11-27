@@ -171,7 +171,7 @@ body{font-family:var(--fb);background:var(--bg);color:var(--tx);min-height:100vh
       <div class="dtc-title">Encaminhamento Psiquiátrico</div>
       <div class="dtc-sub">Apoio interdisciplinar — avaliação complementar</div>
     </div>
-    <div class="doc-type-card" onclick="abrirModal('relatorio-psicanalítico')">
+    <div class="doc-type-card" onclick="abrirModal('relatorio-psicanalitico')">
       <div class="dtc-icon">&#129504;</div>
       <div class="dtc-title">Relatório Psicanalítico Inicial</div>
       <div class="dtc-sub">Subsídios clínicos para avaliação especializada — 12 seções geradas com IA</div>
@@ -315,7 +315,7 @@ function adicionarCID() {
 }
 
 // ── DOCS LIST ──
-var tipoIcons = {recibo_sessao:'🧾',recibo_ir:'🗂️',declaracao:'📋',laudo:'🔬',alta:'⭐',encaminhamento_psiq:'📋','relatorio_psicanalítico':'🧠'};
+var tipoIcons = {recibo_sessao:'🧾',recibo_ir:'🗂️',declaracao:'📋',laudo:'🔬',alta:'⭐',encaminhamento_psiq:'📋','relatorio_psicanalitico':'🧠'};
 
 function renderDocs(docs) {
   var wrap = document.getElementById('docList');
@@ -359,7 +359,7 @@ var modalConfigs = {
   'laudo':               { title:'Laudo Terapêutico', sub:'A IA irá gerar o laudo. Pode levar até 30 segundos.' },
   'alta':                { title:'Relatório de Alta', sub:'Gera o relatório de encerramento do processo terapêutico.' },
   'encaminhamento-psiq':     { title:'Encaminhamento Psiquiátrico', sub:'Preencha os campos ou clique em ✨ Sugerir para que a IA gere uma proposta baseada no histórico do paciente.' },
-  'relatorio-psicanalítico': { title:'Relatório de Acompanhamento Psicanalítico Inicial', sub:'A IA irá gerar as 12 seções do relatório com base no histórico clínico do paciente. Pode levar até 60 segundos.' }
+  'relatorio-psicanalitico': { title:'Relatório de Acompanhamento Psicanalítico Inicial', sub:'Preencha os campos ou clique em ✨ Sugerir para que a IA gere uma proposta baseada no histórico do paciente.' }
 };
 
 var encaminhamentoIAUsado = false;
@@ -396,7 +396,7 @@ function abrirModal(tipo) {
     return;
   }
 
-  if (tipo === 'relatorio-psicanalítico') {
+  if (tipo === 'relatorio-psicanalitico') {
     buildFormRelatorioPsi();
     document.getElementById('docModal').classList.add('open');
     return;
@@ -507,19 +507,86 @@ function buildFormRelatorioPsi() {
   var form = document.getElementById('modalForm');
   form.innerHTML = '';
 
-  // Aviso de tempo
-  var aviso = document.createElement('div');
-  aviso.style.cssText = 'font-size:11.5px;color:var(--dim);line-height:1.55;margin-bottom:14px;padding:10px 12px;background:rgba(212,175,127,.06);border:1px solid rgba(212,175,127,.2);border-radius:8px';
-  aviso.innerHTML = '&#129504; A IA irá gerar as <strong>12 seções</strong> do relatório com base no histórico completo do paciente (sessões, memória terapêutica, hipóteses clínicas e mapeamento). Revise o documento antes de compartilhar.';
-  form.appendChild(aviso);
+  // Botão sugerir com IA
+  var btnWrap = document.createElement('div');
+  btnWrap.style.cssText = 'margin-bottom:14px';
+  var btnIA = document.createElement('button');
+  btnIA.type = 'button';
+  btnIA.id   = 'btnSugerirPsiIA';
+  btnIA.textContent = '✨ Sugerir com IA';
+  btnIA.style.cssText = 'background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.3);color:#c4b5fd;border-radius:8px;padding:8px 14px;font-family:var(--fd);font-size:12.5px;font-weight:700;cursor:pointer;width:100%';
+  btnIA.onclick = sugerirRelatorioPsiIA;
+  btnWrap.appendChild(btnIA);
+  form.appendChild(btnWrap);
 
-  form.appendChild(buildFieldTextarea('psi_origem', 'Origem / Motivo do encaminhamento', 'Ex: Demanda espontânea para acompanhamento psicoterápico. Encaminhado por médico de família por queixas de ansiedade persistente.', 2));
-  form.appendChild(buildFieldTextarea('psi_queixas', 'Queixas principais (complementar)', 'Ex: Dificuldades de regulação emocional, insônia, pensamentos ruminantes, conflitos relacionais...', 2));
+  // Divisor
+  var div = document.createElement('div');
+  div.style.cssText = 'font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px';
+  div.textContent = 'ou preencha manualmente';
+  form.appendChild(div);
+
+  // Seção 02 — Contextualização
+  form.appendChild(buildFieldTextarea('psi_s02', '02. Contextualização', 'Contexto clínico em que se insere o acompanhamento...', 3));
+  // Seção 03 — Finalidade
+  form.appendChild(buildFieldTextarea('psi_s03', '03. Finalidade', 'Finalidade do presente relatório...', 2));
+  // Seção 04 — Procedimentos realizados
+  form.appendChild(buildFieldTextarea('psi_s04', '04. Procedimentos realizados', 'Descreva os procedimentos clínicos realizados ao longo do processo...', 3));
+  // Seção 05 — Histórico relatado
+  form.appendChild(buildFieldTextarea('psi_s05', '05. Histórico relatado', 'Histórico de vida e contexto trazido pelo paciente nas sessões...', 3));
+  // Seção 06 — Demanda apresentada
+  form.appendChild(buildFieldTextarea('psi_s06', '06. Demanda apresentada', 'Demanda explícita e implícita identificada ao longo do processo...', 3));
+  // Seção 07 — Observações clínicas
+  form.appendChild(buildFieldTextarea('psi_s07', '07. Observações clínicas', 'Observações do terapeuta sobre o campo clínico, transferência, resistências...', 3));
+  // Seção 08 — Formulação psicanalítica preliminar
+  form.appendChild(buildFieldTextarea('psi_s08', '08. Formulação psicanalítica preliminar', 'Leitura psicanalítica do caso em construção...', 3));
+  // Seção 09 — Hipóteses exploratórias
+  form.appendChild(buildFieldTextarea('psi_s09', '09. Hipóteses exploratórias', 'Hipóteses clínicas em investigação — não diagnósticas...', 3));
+  // Seção 10 — Pontos de atenção
+  form.appendChild(buildFieldTextarea('psi_s10', '10. Pontos de atenção', 'Aspectos que requerem atenção clínica e/ou interdisciplinar...', 2));
+  // Seção 11 — Recomendações
+  form.appendChild(buildFieldTextarea('psi_s11', '11. Recomendações', 'Recomendações para continuidade ou encaminhamento...', 2));
+  // Seção 12 — Considerações finais
+  form.appendChild(buildFieldTextarea('psi_s12', '12. Considerações finais', 'Síntese do processo e perspectivas clínicas...', 3));
 
   var nota = document.createElement('div');
   nota.style.cssText = 'font-size:11px;color:var(--dim);line-height:1.5;margin-top:8px;padding:8px 10px;background:rgba(255,255,255,.03);border-radius:6px;border:1px solid var(--brd)';
   nota.textContent = '⚠️ Este documento não emite diagnóstico. É de apoio interdisciplinar. Revise todas as seções antes de compartilhar.';
   form.appendChild(nota);
+}
+
+function sugerirRelatorioPsiIA() {
+  var btn = document.getElementById('btnSugerirPsiIA');
+  btn.textContent = '⏳ Consultando histórico...';
+  btn.disabled = true;
+  btn.style.opacity = '.6';
+
+  api('/api/documentos/'+PACIENTE_ID+'/relatorio-psicanalitico/sugerir', 'POST', {})
+    .then(function(d) {
+      if (d.s02) document.getElementById('psi_s02').value = d.s02;
+      if (d.s03) document.getElementById('psi_s03').value = d.s03;
+      if (d.s04) document.getElementById('psi_s04').value = d.s04;
+      if (d.s05) document.getElementById('psi_s05').value = d.s05;
+      if (d.s06) document.getElementById('psi_s06').value = d.s06;
+      if (d.s07) document.getElementById('psi_s07').value = d.s07;
+      if (d.s08) document.getElementById('psi_s08').value = d.s08;
+      if (d.s09) document.getElementById('psi_s09').value = d.s09;
+      if (d.s10) document.getElementById('psi_s10').value = d.s10;
+      if (d.s11) document.getElementById('psi_s11').value = d.s11;
+      if (d.s12) document.getElementById('psi_s12').value = d.s12;
+      btn.textContent = '✅ Sugerido — edite à vontade';
+      btn.style.background = 'rgba(16,185,129,.08)';
+      btn.style.borderColor = 'rgba(16,185,129,.25)';
+      btn.style.color = '#6ee7b7';
+      btn.disabled = false;
+      btn.style.opacity = '1';
+      relatorioPsiIAUsado = true;
+    })
+    .catch(function(e) {
+      btn.textContent = '✨ Sugerir com IA';
+      btn.disabled = false;
+      btn.style.opacity = '1';
+      showToast(e.message || 'Erro ao consultar IA.', 'error');
+    });
 }
 
 function fecharModal() {
@@ -532,7 +599,7 @@ function gerarDocumento() {
   document.getElementById('btnGerar').style.display='none';
   document.getElementById('genLoading').style.display='block';
   var loadTxt = document.getElementById('genLoadingTxt');
-  if (loadTxt) loadTxt.textContent = tipoAtual === 'relatorio-psicanalítico' ? 'Gerando as 12 seções com IA... (pode levar até 60s)' : 'Gerando documento...';
+  if (loadTxt) loadTxt.textContent = (tipoAtual === 'relatorio-psicanalitico' && relatorioPsiIAUsado) ? 'Gerando as 12 seções com IA... (pode levar até 60s)' : 'Gerando documento...';
   var payload = {};
   if (tipoAtual==='recibo-sessao') payload.sessao_id = document.getElementById('modalSessaoId')?.value;
   if (tipoAtual==='encaminhamento-psiq') {
@@ -543,9 +610,14 @@ function gerarDocumento() {
     payload.resumo    = document.getElementById('enc_resumo')?.value    || '';
     payload.gerado_com_ia = encaminhamentoIAUsado;
   }
-  if (tipoAtual==='relatorio-psicanalítico') {
-    payload.origem_encaminhamento = document.getElementById('psi_origem')?.value  || '';
-    payload.queixas_principais    = document.getElementById('psi_queixas')?.value || '';
+  if (tipoAtual==='relatorio-psicanalitico') {
+    var secoes_manuais = {};
+    ['s02','s03','s04','s05','s06','s07','s08','s09','s10','s11','s12'].forEach(function(k){
+      var el = document.getElementById('psi_'+k);
+      if (el) secoes_manuais[k] = el.value || '';
+    });
+    payload.secoes_manuais    = secoes_manuais;
+    payload.gerado_com_ia     = relatorioPsiIAUsado;
   }
   if (tipoAtual==='recibo-ir'||tipoAtual==='declaracao') {
     payload.periodo_inicio = document.getElementById('modal_inicio')?.value;

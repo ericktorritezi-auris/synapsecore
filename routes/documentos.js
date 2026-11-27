@@ -387,9 +387,9 @@ router.post('/:paciente_id/encaminhamento-psiquiatrico/sugerir', verifyToken, as
 });
 
 // ══════════════════════════════════════════════════════════════════
-// POST  /:paciente_id/relatorio-psicanalítico/sugerir  — IA sugere
+// POST  /:paciente_id/relatorio-psicanalitico/sugerir  — IA sugere
 // ══════════════════════════════════════════════════════════════════
-router.post('/:paciente_id/relatorio-psicanalítico/sugerir', verifyToken, async (req, res) => {
+router.post('/:paciente_id/relatorio-psicanalitico/sugerir', verifyToken, async (req, res) => {
   try {
     const pac     = await getPaciente(req.params.paciente_id);
     const sessRes = await db.query(
@@ -413,7 +413,7 @@ router.post('/:paciente_id/relatorio-psicanalítico/sugerir', verifyToken, async
 
     await registrarAuditoria(db, {
       paciente_id:    req.params.paciente_id,
-      modulo:         'relatorio_psicanalítico',
+      modulo:         'relatorio_psicanalitico',
       referencia_tipo:'sugestao',
       output_resumo:  'Sugestão de relatório psicanalítico',
       tokens_usados:  usage.output_tokens || null,
@@ -430,11 +430,11 @@ router.post('/:paciente_id/relatorio-psicanalítico/sugerir', verifyToken, async
 });
 
 // ══════════════════════════════════════════════════════════════════
-// POST  /:paciente_id/relatorio-psicanalítico  — gera e salva
+// POST  /:paciente_id/relatorio-psicanalitico  — gera e salva
 // ══════════════════════════════════════════════════════════════════
-router.post('/:paciente_id/relatorio-psicanalítico', verifyToken, async (req, res) => {
+router.post('/:paciente_id/relatorio-psicanalitico', verifyToken, async (req, res) => {
   try {
-    const { origem_encaminhamento, queixas_principais } = req.body;
+    const { origem_encaminhamento, queixas_principais, secoes_manuais, gerado_com_ia } = req.body;
 
     const [terap, pac] = await Promise.all([
       getTerapeuta(req.terapeuta.id),
@@ -450,28 +450,33 @@ router.post('/:paciente_id/relatorio-psicanalítico', verifyToken, async (req, r
       getCIDs(req.params.paciente_id)
     ]);
 
-    // Injeta campos manuais do terapeuta no paciente (origem + queixas)
-    const pacComCampos = Object.assign({}, pac, {
-      motivo_busca: queixas_principais || pac.motivo_busca,
-      origem_encaminhamento: origem_encaminhamento || ''
-    });
+    var secoes = {};
 
-    const resultado = await gerarRelatorioPsicanalitico({
-      db,
-      paciente:   pacComCampos,
-      terapeuta:  terap,
-      sessoes:    sessRes.rows,
-      mapeamento: mapRes.rows[0] || null,
-      analise:    anaRes.rows[0] || null,
-      hipoteses:  hipRes.rows,
-      memoria:    memRes.rows[0] || null,
-      cids:       cidsArr
-    });
-
-    const { secoes } = resultado;
+    if (gerado_com_ia) {
+      // Modo IA: gerar todas as seções via AI
+      const pacComCampos = Object.assign({}, pac, {
+        motivo_busca: queixas_principais || pac.motivo_busca,
+        origem_encaminhamento: origem_encaminhamento || ''
+      });
+      const resultado = await gerarRelatorioPsicanalitico({
+        db,
+        paciente:   pacComCampos,
+        terapeuta:  terap,
+        sessoes:    sessRes.rows,
+        mapeamento: mapRes.rows[0] || null,
+        analise:    anaRes.rows[0] || null,
+        hipoteses:  hipRes.rows,
+        memoria:    memRes.rows[0] || null,
+        cids:       cidsArr
+      });
+      secoes = resultado.secoes;
+    } else {
+      // Modo manual: usar campos preenchidos pelo terapeuta
+      secoes = secoes_manuais || {};
+    }
 
     const conteudo = {
-      tipo:                   'relatorio_psicanalítico',
+      tipo:                   'relatorio_psicanalitico',
       terapeuta:              terap,
       paciente:               pac,
       cids:                   cidsArr,
@@ -482,12 +487,12 @@ router.post('/:paciente_id/relatorio-psicanalítico', verifyToken, async (req, r
       queixas_principais:     queixas_principais || pac.motivo_busca || '',
       secoes:                 secoes,
       data_emissao:           new Date().toISOString(),
-      gerado_com_ia:          true
+      gerado_com_ia:          !!gerado_com_ia
     };
 
     const doc = await saveDoc(
       req.params.paciente_id,
-      'relatorio_psicanalítico',
+      'relatorio_psicanalitico',
       'Relatório de Acompanhamento Psicanalítico Inicial — ' + pac.nome_completo,
       conteudo
     );

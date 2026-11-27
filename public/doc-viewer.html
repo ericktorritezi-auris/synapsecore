@@ -149,7 +149,7 @@ function renderSig(terap) {
 function renderDoc(d, titulo) {
   var t = d.terapeuta; var p = d.paciente; var page = document.getElementById('docPage');
   var tipo = d.tipo;
-  var typeLabels = {recibo_sessao:'Recibo de Sessão',recibo_ir:'Recibo para Imposto de Renda',declaracao:'Declaração de Comparecimento',laudo:'Laudo Terapêutico',alta:'Relatório de Alta Terapêutica',encaminhamento_psiq:'Encaminhamento para Avaliação Psiquiátrica','relatorio_psicanalítico':'Relatório de Acompanhamento Psicanalítico Inicial'};
+  var typeLabels = {recibo_sessao:'Recibo de Sessão',recibo_ir:'Recibo para Imposto de Renda',declaracao:'Declaração de Comparecimento',laudo:'Laudo Terapêutico',alta:'Relatório de Alta Terapêutica',encaminhamento_psiq:'Encaminhamento para Avaliação Psiquiátrica','relatorio_psicanalitico':'Relatório de Acompanhamento Psicanalítico Inicial'};
   var tag = typeLabels[tipo]||tipo;
   var html = renderHeader(t);
   html += '<div class="doc-body">';
@@ -243,7 +243,7 @@ function renderDoc(d, titulo) {
     if (d.cids && d.cids.length) { html += renderCIDs(d.cids); }
   }
 
-  if (tipo==='relatorio_psicanalítico') {
+  if (tipo==='relatorio_psicanalitico') {
     var sec = d.secoes || {};
     var idade = p.data_nascimento ? Math.floor((new Date() - new Date(p.data_nascimento)) / (365.25*24*60*60*1000)) + ' anos' : 'não informado';
 

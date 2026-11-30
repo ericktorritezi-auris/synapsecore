@@ -119,7 +119,7 @@ router.post('/:paciente_id/recibo-ir', verifyToken, async (req, res) => {
 // ── POST declaracao ──
 router.post('/:paciente_id/declaracao', verifyToken, async (req, res) => {
   try {
-    const { periodo_inicio, periodo_fim, finalidade } = req.body;
+    const { periodo_inicio, periodo_fim, finalidade, observacao } = req.body;
     if (!periodo_inicio || !periodo_fim) return res.status(400).json({ message: 'Informe o período.' });
     const [terap, pac] = await Promise.all([getTerapeuta(req.terapeuta.id), getPaciente(req.params.paciente_id)]);
     const sessRes = await db.query(
@@ -130,6 +130,7 @@ router.post('/:paciente_id/declaracao', verifyToken, async (req, res) => {
     const conteudo = {
       tipo: 'declaracao', terapeuta: terap, paciente: pac,
       sessoes: sessRes.rows, finalidade: finalidade||null,
+      observacao: observacao||null,
       periodo_inicio, periodo_fim, data_emissao: new Date().toISOString()
     };
     const doc = await saveDoc(req.params.paciente_id, 'declaracao',

@@ -431,6 +431,13 @@ function abrirModal(tipo) {
       var inp2=document.createElement('input'); inp2.type='text'; inp2.id='modal_finalidade';
       inp2.placeholder='Ex: Apresentação ao empregador';
       ff.appendChild(llbl); ff.appendChild(inp2); form.appendChild(ff);
+
+      var fo=document.createElement('div'); fo.className='field';
+      var olbl=document.createElement('label'); olbl.textContent='Observações complementares (opcional)';
+      var ota=document.createElement('textarea'); ota.id='modal_observacao'; ota.rows=3;
+      ota.placeholder='Ex: O paciente necessita de acompanhamento ao longo da semana, com sessões às terças e quintas-feiras...';
+      ota.style.cssText='width:100%;resize:vertical;min-height:70px';
+      fo.appendChild(olbl); fo.appendChild(ota); form.appendChild(fo);
     }
   }
 
@@ -622,7 +629,10 @@ function gerarDocumento() {
   if (tipoAtual==='recibo-ir'||tipoAtual==='declaracao') {
     payload.periodo_inicio = document.getElementById('modal_inicio')?.value;
     payload.periodo_fim    = document.getElementById('modal_fim')?.value;
-    if (tipoAtual==='declaracao') payload.finalidade = document.getElementById('modal_finalidade')?.value||null;
+    if (tipoAtual==='declaracao') {
+      payload.finalidade  = document.getElementById('modal_finalidade')?.value  || null;
+      payload.observacao  = document.getElementById('modal_observacao')?.value  || null;
+    }
   }
   var apiTipo = tipoAtual === 'encaminhamento-psiq' ? 'encaminhamento-psiquiatrico' : tipoAtual;
   api('/api/documentos/'+PACIENTE_ID+'/'+apiTipo,'POST',payload)

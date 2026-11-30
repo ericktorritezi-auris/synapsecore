@@ -122,7 +122,19 @@ function voltarPainel() {
 }
 
 function esc(t) { return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-function fDate(d) { if(!d)return'—'; return new Date(d).toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'}); }
+function fDate(d) {
+  if (!d) return '—';
+  // Strings YYYY-MM-DD (DATE do PostgreSQL) devem ser parseadas como data local,
+  // não como UTC midnight (que causaria -1 dia no fuso America/Sao_Paulo).
+  var dt;
+  if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+    var p = d.split('-');
+    dt = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  } else {
+    dt = new Date(d);
+  }
+  return dt.toLocaleDateString('pt-BR', {day:'2-digit', month:'long', year:'numeric'});
+}
 function fCur(v) { return 'R$ '+parseFloat(v||0).toFixed(2).replace('.',','); }
 
 function renderHeader(terap) {
@@ -206,12 +218,17 @@ function renderDoc(d, titulo) {
     }
     html += '<div class="doc-divider"></div>';
     html += '<div style="font-size:13px;color:var(--text);line-height:1.7">Declaro, para os devidos fins, que o(a) Sr.(a) <strong>'+esc(p.nome_completo)+'</strong> esteve em atendimento psicoterápico nesta clínica no período de '+fDate(d.periodo_inicio)+' a '+fDate(d.periodo_fim)+', tendo realizado '+(realizadas.length)+' sessão(ões) terapêutica(s).</div>';
+    if (d.observacao) {
+      html += '<div class="doc-divider"></div>';
+      html += '<div style="font-family:var(--fd);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--gold);margin-bottom:8px">Observações Complementares</div>';
+      html += '<div style="font-size:13px;color:var(--text);line-height:1.7;white-space:pre-wrap">'+esc(d.observacao)+'</div>';
+    }
   }
 
   if (tipo==='encaminhamento_psiq') {
     html += '<div style="font-size:11px;font-style:italic;color:var(--dim);margin-bottom:14px;line-height:1.5;padding:8px 12px;background:rgba(255,255,255,.03);border-radius:6px;border-left:2px solid rgba(201,209,217,.15)">Documento de apoio interdisciplinar — não substitui avaliação médica especializada</div>';
     html += '<table class="info-table">';
-    html += '<tr><td>Paciente</td><td>'+esc(p.nome_completo)+(p.data_nascimento?' &mdash; '+new Date(p.data_nascimento).toLocaleDateString('pt-BR'):'')+(p.data_nascimento?' ('+Math.floor((new Date()-new Date(p.data_nascimento))/(365.25*24*60*60*1000))+' anos)':'')+'</td></tr>';
+    html += '<tr><td>Paciente</td><td>'+esc(p.nome_completo)+(p.data_nascimento?' &mdash; '+fDate(p.data_nascimento):'')+(p.data_nascimento?' ('+Math.floor((new Date()-new Date(p.data_nascimento))/(365.25*24*60*60*1000))+' anos)':'')+'</td></tr>';
     html += '<tr><td>Em acompanhamento desde</td><td>'+(d.data_inicio ? fDate(d.data_inicio) : 'Não informado')+'</td></tr>';
     html += '<tr><td>Total de sessões</td><td>'+d.total_sessoes+' sessão(ões) realizada(s)</td></tr>';
     if (d.frequencia) html += '<tr><td>Frequência</td><td>'+esc(d.frequencia)+'</td></tr>';
@@ -273,21 +290,25 @@ function renderDoc(d, titulo) {
 
     // Seções 02–12
     var secs = [
-      { key:'s02_contextualizacao', num:'02', title:'Contextualização' },
-      { key:'s03_finalidade',       num:'03', title:'Finalidade do Documento' },
-      { key:'s04_procedimentos',    num:'04', title:'Procedimentos Realizados' },
-      { key:'s05_historico',        num:'05', title:'Histórico Relatado' },
-      { key:'s06_demanda',          num:'06', title:'Demanda Apresentada' },
-      { key:'s07_observacoes',      num:'07', title:'Observações Clínicas' },
-      { key:'s08_formulacao',       num:'08', title:'Formulação Psicanalítica Preliminar' },
-      { key:'s09_hipoteses',        num:'09', title:'Hipóteses Exploratórias' },
-      { key:'s10_atencao',          num:'10', title:'Pontos de Atenção' },
-      { key:'s11_recomendacoes',    num:'11', title:'Recomendações' },
-      { key:'s12_consideracoes',    num:'12', title:'Considerações Finais' }
+      { key:'s02', num:'02', title:'Contextualização' },
+      { key:'s03', num:'03', title:'Finalidade do Documento' },
+      { key:'s04', num:'04', title:'Procedimentos Realizados' },
+      { key:'s05', num:'05', title:'Histórico Relatado' },
+      { key:'s06', num:'06', title:'Demanda Apresentada' },
+      { key:'s07', num:'07', title:'Observações Clínicas' },
+      { key:'s08', num:'08', title:'Formulação Psicanalítica Preliminar' },
+      { key:'s09', num:'09', title:'Hipóteses Exploratórias' },
+      { key:'s10', num:'10', title:'Pontos de Atenção' },
+      { key:'s11', num:'11', title:'Recomendações' },
+      { key:'s12', num:'12', title:'Considerações Finais' }
     ];
 
     secs.forEach(function(s) {
-      var texto = sec[s.key] || '';
+      // Aceita tanto chave curta (s02) quanto chave longa legada (s02_contextualizacao)
+      var texto = sec[s.key] || sec[s.key + '_contextualizacao'] || sec[s.key + '_finalidade'] ||
+                  sec[s.key + '_procedimentos'] || sec[s.key + '_historico'] || sec[s.key + '_demanda'] ||
+                  sec[s.key + '_observacoes'] || sec[s.key + '_formulacao'] || sec[s.key + '_hipoteses'] ||
+                  sec[s.key + '_atencao'] || sec[s.key + '_recomendacoes'] || sec[s.key + '_consideracoes'] || '';
       html += '<div class="doc-divider"></div>';
       html += '<div style="font-family:var(--fd);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--gold);margin-bottom:8px">' + s.num + ' &mdash; ' + s.title + '</div>';
       if (texto) {
@@ -316,7 +337,7 @@ function renderDoc(d, titulo) {
 
   if (tipo==='laudo' || tipo==='alta') {
     html += '<table class="info-table">';
-    html += '<tr><td>Paciente</td><td>'+esc(p.nome_completo)+(p.cpf?' &mdash; CPF: '+esc(p.cpf):'')+(p.data_nascimento?' &mdash; '+new Date(p.data_nascimento).toLocaleDateString('pt-BR'):'')+'</td></tr>';
+    html += '<tr><td>Paciente</td><td>'+esc(p.nome_completo)+(p.cpf?' &mdash; CPF: '+esc(p.cpf):'')+(p.data_nascimento?' &mdash; '+fDate(p.data_nascimento):'')+'</td></tr>';
     html += '<tr><td>Período</td><td>'+fDate(d.data_inicio)+' a '+fDate(d.data_ultima)+'</td></tr>';
     html += '<tr><td>Sessões</td><td>'+d.total_sessoes+' sessão(ões) realizadas</td></tr>';
     html += '</table>';
